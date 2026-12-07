@@ -42,13 +42,47 @@ function copy(id){return btn('Copiar ID',async()=>{try{await navigator.clipboard
 function fieldId(n,label,id){n.append(el('p',label),el('code',id),document.createTextNode(' '),copy(id))}
 async function switchPage(name){if(name!=='Salas de estudo'&&call)await leaveCall();page=name;selection=null;return render()}
 function code(n=9){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return [...crypto.getRandomValues(new Uint8Array(n))].map(v=>chars[v%32]).join('')}
-function access(mode='home'){
+function googleButton(mode){
+ const control=btn(user?'Escolher outra conta Google':'Continuar com Google',()=>{},'secondary google');
+ control.onclick=async()=>{
+  if(!a||!auth){status('O Firebase está carregando. Tente de novo em instantes.');return}
+  if(loading)return;
+  const draft={};
+  const formNode=root.querySelector('form');
+  if(formNode)for(const key of ['name','schoolName','description','invite']){
+   if(formNode.elements[key]?.value.trim())draft[key]=formNode.elements[key].value;
+  }
+  loading=true;control.disabled=true;status('');
+  try{
+   const provider=new a.GoogleAuthProvider();
+   provider.setCustomParameters({prompt:'select_account'});
+   const result=await a.signInWithPopup(auth,provider);
+   await loadAccount(result.user);
+   if(!profile&&['owner','teacher','student'].includes(mode))access(mode,draft);
+   else if(!profile)status('Conta Google selecionada. Escolha seu vínculo com a escola.');
+  }catch(e){
+   if(e.code==='auth/unauthorized-domain')status('Autorize o domínio deste portal no Firebase Authentication para entrar com Google.');
+   else if(e.code==='auth/operation-not-allowed')status('Habilite o provedor Google no Firebase Authentication.');
+   else if(e.code==='auth/popup-blocked')status('O navegador bloqueou o seletor. Permita pop-ups para este portal e tente novamente.');
+   else if(e.code==='auth/account-exists-with-different-credential')status('Este e-mail já foi cadastrado com outro método. Entre com o método usado na primeira vez.');
+   else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')report(e);
+  }finally{loading=false;control.disabled=false}
+ };
+ return control
+}
+
+function access(mode='home',draft={}){
  const options=el('div',undefined,'grid');
  for(const [key,title,description] of [['owner','Criar escola','Cadastre-se como dono e configure seu portal.'],['teacher','Entrar como professor','Use o ID fornecido pela direção.'],['student','Entrar como aluno','Use o ID da sua turma.']]){
   const item=card(title,description);item.append(btn(title,()=>access(key)));options.append(item)
  }
  root.replaceChildren();
- if(mode==='home'){root.append(options,btn('Já tenho uma conta',()=>access('login'),'secondary'));return}
+ if(mode==='home'){
+  const methods=el('div',undefined,'btn-row');
+  if(!user)methods.append(googleButton('home'),btn('Já tenho uma conta',()=>access('login'),'secondary'));
+  else methods.append(el('span','Conta selecionada: '+(user.email||user.displayName||'Google'),'tag'),googleButton('home'));
+  root.append(options,methods);return
+ }
  const spec=[];
  if(mode!=='login')spec.push(['name','Seu nome']);
  if(mode==='owner')spec.push(['schoolName','Nome da escola'],['description','Sobre a escola','textarea',null,false]);
@@ -72,8 +106,11 @@ function access(mode='home'){
    batch.set(ref(U,account.uid),{name:values.name,schoolId,classId,role:mode,bio:'',photo:'',approved:mode!=='teacher'});
    await batch.commit();await loadAccount(account)
   }finally{loading=false}
- }));
- root.append(btn('Voltar',()=>access(),'secondary'));
+ },{name:user?.displayName||'',...draft}));
+ const methods=el('div',undefined,'btn-row');
+ if(user)methods.append(el('span','Conta selecionada: '+(user.email||user.displayName||'Google'),'tag'));
+ methods.append(googleButton(mode),btn('Voltar',()=>access(),'secondary'));
+ root.append(methods);
 }
 async function refreshClasses(){
  if(profile.role==='owner')classes=await list([C],[['schoolId','==',profile.schoolId]]);
