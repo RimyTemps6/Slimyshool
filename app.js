@@ -2,7 +2,6 @@ const cfg={apiKey:'AIzaSyC6D4JG31GPEjrCi80STxQxQA2JdqJVJ2Q',authDomain:'slimysho
 const U='orizonteUsers',S='orizonteSchools',C='orizonteClasses',E='orizonteEnrollments';
 const labels={owner:'Dono / Direção',teacher:'Professor',student:'Aluno / Estudante'};
 const menus={owner:['Painel','Dados da escola','Turmas','Professores','Alunos','Atividades','Acompanhamento','Calendário','Comunicados','Documentos','Financeiro','Cursos','Projetos sociais','Blog','Links curtos','Meu perfil'],teacher:['Painel','Minhas turmas','Alunos','Atividades','Entregas','Acompanhamento','Calendário','Comunicados','Documentos','Meu perfil'],student:['Painel','Minha turma','Atividades','Minhas entregas','Calendário','Comunicados','Documentos','Meu perfil']};
-const icons={'Painel':'⌂','Dados da escola':'◈','Turmas':'▦','Minhas turmas':'▦','Minha turma':'▦','Professores':'♙','Alunos':'♧','Atividades':'✎','Entregas':'✓','Minhas entregas':'✓','Acompanhamento':'▥','Calendário':'□','Comunicados':'◌','Documentos':'▤','Financeiro':'$','Cursos':'▣','Projetos sociais':'◇','Blog':'▧','Links curtos':'↗','Meu perfil':'◉'};
 const modules={'Calendário':'agenda','Comunicados':'avisos','Documentos':'documentos','Financeiro':'financeiro','Cursos':'cursos','Projetos sociais':'projetos','Blog':'blog','Links curtos':'links'};
 let f,a,db,auth,user,profile,school,classes=[],currentClass='',page='Painel',epoch=0,authEpoch=0,selection=null,loading=false;
 const $=id=>document.getElementById(id), root=$('view');
@@ -13,7 +12,6 @@ const error=text=>{throw Object.assign(new Error(text),{friendly:true})};
 function report(e){const tip={'permission-denied':'O Firestore recusou a operação. Confira as regras atualizadas e o acesso da conta.','auth/email-already-in-use':'Já existe uma conta com esse e-mail. Entre com ela para continuar.','auth/invalid-credential':'Confira o e-mail e a senha.','auth/operation-not-allowed':'Habilite e-mail e senha no Firebase Authentication.'};status(e.friendly?e.message:tip[e.code]||'A operação falhou. Confira a conexão e a configuração do Firebase.')}
 const validId=s=>/^[A-Za-z0-9_-]{1,128}$/.test(s);
 const safeURL=s=>{try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}};
-const today=()=>new Date().toLocaleDateString('pt-BR');
 const ref=(...p)=>f.doc(db,...p),col=(...p)=>f.collection(db,...p);
 const get=async(...p)=>{const s=await f.getDoc(ref(...p));return s.exists()?{...s.data(),id:s.id}:null};
 async function list(path,filters=[]){const result=await f.getDocs(f.query(col(...path),...filters.map(x=>f.where(...x))));return result.docs.map(d=>({...d.data(),id:d.id}))}
@@ -260,11 +258,105 @@ function profilePage(container){
  },profile));
  if(profile.photo)container.append(btn('Remover foto',async()=>{await f.updateDoc(ref(U,user.uid),{photo:''});profile.photo='';return render()},'secondary'))
 }
-function buildDock(){
- const nav=$('nav');nav.replaceChildren();
- const groups=[['Escola',['Painel','Dados da escola','Turmas','Minhas turmas','Minha turma','Professores','Alunos']],['Aprendizagem',['Atividades','Entregas','Minhas entregas','Acompanhamento','Salas de estudo','Calendário']],['Comunidade e gestão',['Comunicados','Documentos','Financeiro','Cursos','Projetos sociais','Blog','Links curtos','Meu perfil']]];
- for(const [group,keys] of groups){const allowed=keys.filter(key=>menus[profile.role].includes(key));if(!allowed.length)continue;nav.append(el('p',group,'dock-caption'));for(const key of allowed){const item=btn('',()=>switchPage(key),'nav');item.title=key;item.setAttribute('aria-label',key);if(page===key)item.setAttribute('aria-current','page');item.append(el('span',icons[key]||'◍','nav-icon'),el('span',key,'nav-label'));nav.append(item)}}
+const iconPaths={
+ inicio:'M3 10L12 3l9 7v10H3z M9 20v-6h6v6',
+ familia:'M20.5 8.5c0 4-8.5 9.5-8.5 9.5S3.5 12.5 3.5 8.5c0-4.5 5.5-5.5 8.5-1.5 3-4 8.5-3 8.5 1.5z',
+ avisos:'M4 10v4h4l10 4V6L8 10z M8 14l2 5 M20 10l2-1 M20 14l2 1',
+ agenda:'M4 6h16v14H4z M7 3v5 M17 3v5 M4 10h16 M8 14h1 M12 14h1 M16 14h1 M8 17h1 M12 17h1',
+ turmas:'M3 4h18v12H3z M8 20h8 M12 16v4 M7 8h10 M7 12h6',
+ perfis:'M8 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2 20v-2a6 6 0 0 1 12 0v2z M16 5a3 3 0 0 1 0 6 M16 14a5 5 0 0 1 6 5v1h-4',
+ solicitacoes:'M6 4h12v16H6z M9 4V2h6v2 M9 12h6 M12 9v6',
+ cursos:'M2 7l10-4 10 4-10 4z M6 9v6c3 3 9 3 12 0V9 M22 7v7',
+ inscricoes:'M5 3h14v18H5z M8 7h8 M8 14l2 2 5-5',
+ atividades:'M4 15L16 3l4 4L8 19l-5 2z M13 6l4 4 M12 20h9',
+ entregas:'M3 13l3-8h12l3 8v7H3z M3 13h5l2 3h4l2-3h5 M12 4v8 M9 9l3 3 3-3',
+ notas:'M4 20h16 M6 16v-4h3v4 M11 16V8h3v8 M16 16V4h3v12',
+ documentos:'M6 3h9l4 4v14H6z M15 3v5h4 M9 12h7 M9 16h7',
+ financeiro:'M3 7h17v12H3z M3 7l14-3v3 M20 11h-6v4h6 M16 13h1',
+ caixa:'M4 6h16v13H4z M4 9h16 M8 14h3 M14 14h2',
+ projetos:'M12 19v-7 M12 13C5 13 3 8 4 4c5 0 8 3 8 9z M12 15c6 0 9-4 8-8-4 0-8 3-8 8z M7 21h10',
+ blog:'M4 4h14v16H4z M18 8h3v10q0 2-3 2 M7 8h8 M7 12h8 M7 16h5',
+ links:'M10 8l3-3a4 4 0 0 1 6 6l-3 3 M14 16l-3 3a4 4 0 0 1-6-6l3-3 M8 16l8-8',
+ search:'M15 9a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M13 13l6 6',
+ collapse:'M3 5h18v14H3z M14 5v14 M10 9l-3 3 3 3',
+ expand:'M3 5h18v14H3z M14 5v14 M7 9l3 3-3 3'
+};
+
+const moduleIcons={'Painel':'inicio','Dados da escola':'familia','Turmas':'turmas','Minhas turmas':'turmas','Minha turma':'turmas','Professores':'perfis','Alunos':'inscricoes','Atividades':'atividades','Entregas':'entregas','Minhas entregas':'entregas','Acompanhamento':'notas','Salas de estudo':'video','Calendário':'agenda','Comunicados':'avisos','Documentos':'documentos','Financeiro':'financeiro','Cursos':'cursos','Projetos sociais':'projetos','Blog':'blog','Links curtos':'links','Meu perfil':'perfil'};
+Object.assign(iconPaths,{video:'M3 6h13v12H3z M16 10l5-3v10l-5-3z',perfil:'M12 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M4 21v-1a8 8 0 0 1 16 0v1',chevron:'M6 9l6 6 6-6'});
+function moduleIcon(name){
+ const span=el('span',undefined,'nav-icon');span.setAttribute('aria-hidden','true');
+ const draw=iconPaths[moduleIcons[name]||name];
+ if(!draw||typeof Path2D==='undefined')return span;
+ const canvas=el('canvas');canvas.width=48;canvas.height=48;
+ const context=canvas.getContext('2d');if(!context)return span;
+ context.scale(2,2);context.strokeStyle='#2957ad';context.lineWidth=1.7;context.lineCap='round';context.lineJoin='round';
+ context.stroke(new Path2D(draw));span.append(canvas);return span
 }
+const sections=[
+ ['Escola',['Painel','Dados da escola','Turmas','Minhas turmas','Minha turma','Professores','Alunos']],
+ ['Aprendizagem',['Atividades','Entregas','Minhas entregas','Acompanhamento','Salas de estudo','Calendário']],
+ ['Comunicação',['Comunicados','Documentos','Blog','Links curtos']],
+ ['Gestão e comunidade',['Financeiro','Cursos','Projetos sociais','Meu perfil']]
+];
+const openGroup=new Map([['Escola',true],['Aprendizagem',true]]);
+const quickItems={
+ owner:[['Turmas','Crie turmas e vincule professores'],['Professores','Gerencie os vínculos da equipe'],['Atividades','Consulte as tarefas por turma'],['Acompanhamento','Veja quem abriu e entregou'],['Salas de estudo','Abra chamadas da turma'],['Financeiro','Consulte receitas e despesas']],
+ teacher:[['Minhas turmas','Alterne entre suas turmas'],['Atividades','Crie e envie tarefas'],['Entregas','Veja as respostas dos alunos'],['Salas de estudo','Abra uma chamada da turma'],['Alunos','Consulte a lista da turma'],['Calendário','Confira os próximos eventos']],
+ student:[['Minha turma','Consulte suas turmas'],['Atividades','Veja e responda às tarefas'],['Minhas entregas','Confira o que você já enviou'],['Salas de estudo','Entre em uma chamada da turma'],['Calendário','Confira os próximos eventos'],['Meu perfil','Edite sua foto e biografia']]
+};
+function buildDock(){
+ const nav=$('nav'),compact=$('layout').classList.contains('compact');
+ nav.replaceChildren();
+ for(const [group,keys] of sections){
+  const allowed=keys.filter(key=>menus[profile.role].includes(key));if(!allowed.length)continue;
+  const details=el('details',undefined,'nav-group');
+  details.open=compact||allowed.includes(page)||Boolean(openGroup.get(group));
+  const summary=el('summary',group);summary.append(moduleIcon('chevron'));
+  details.append(summary);
+  details.ontoggle=()=>{if(!compact&&details.isConnected)openGroup.set(group,details.open)};
+  for(const key of allowed){
+   const item=btn('',()=>switchPage(key),'nav');item.title=key;item.setAttribute('aria-label',key);
+   if(page===key)item.setAttribute('aria-current','page');
+   item.append(moduleIcon(key),el('span',key,'nav-label'));details.append(item);
+  }
+  nav.append(details);
+ }
+}
+function overview(container){
+ const welcome=el('article',undefined,'card overview-details'),greeting=el('div');
+ const pending=profile.role==='teacher'&&!profile.approved;
+ greeting.append(el('h2','Olá, '+profile.name),el('p',pending?'Aguardando o vínculo a uma turma.':classes.length+(classes.length===1?' turma vinculada':' turmas vinculadas')));
+ if(pending)greeting.append(btn('Atualizar vínculo',()=>loadAccount(user),'secondary'));
+ welcome.append(greeting);
+ if(profile.role==='owner'){
+  const invite=el('div',undefined,'school-invite');
+  const link=el('a','Ver site da escola');
+  const pub=new URL(decodeURIComponent(location.pathname).includes('/Portal principal/')?'../Site público/index.html':'publico.html',location.href);
+  pub.searchParams.set('school',school.id);link.href=pub.href;
+  invite.append(el('small','ID para professores'),el('code',school.id),copy(school.id),link);
+  welcome.append(invite);
+ }
+ container.append(welcome);
+ const shortcuts=el('section',undefined,'quick-section'),links=el('div',undefined,'quick-grid');
+ shortcuts.append(el('h2','Acesso rápido'),links);
+ const items=pending?[['Meu perfil','Edite sua foto e biografia']]:quickItems[profile.role];
+ for(const [name,description] of items){
+  const button=btn('',()=>switchPage(name),'quick-link');
+  const text=el('span');text.append(el('strong',name),el('small',description));
+  button.append(moduleIcon(name),text);links.append(button);
+ }
+ container.append(shortcuts);
+}
+function updateCollapse(){
+ const control=$('collapse'),reduced=$('layout').classList.contains('compact');
+ const title=reduced?'Expandir dock':'Recolher dock';
+ control.setAttribute('aria-expanded',String(!reduced));
+ control.setAttribute('aria-label',title);control.title=title;
+ control.replaceChildren(moduleIcon(reduced?'expand':'collapse'));
+}
+
+
 async function render(){
  const stamp=++epoch;const alive=()=>stamp===epoch;
  root.replaceChildren();status('');
@@ -275,14 +367,10 @@ async function render(){
  $('heading').textContent=profile?(page==='Painel'?school?.name||'Painel':page):'Crie sua escola';
  $('subtitle').textContent=profile?(page==='Painel'?labels[profile.role]+' · '+profile.name:''):'Entre com sua conta ou escolha como quer se cadastrar.';
  if(!profile){access();return}if(profile.role==='teacher'&&!profile.approved&&page!=='Painel'&&page!=='Meu perfil'){page='Painel';return render()}
- $('dockScope').textContent=labels[profile.role];buildDock();
+ $('dockName').textContent=school?.name||'Portal escolar';$('dockScope').textContent=labels[profile.role];updateCollapse();buildDock();
  const container=el('div');root.append(container);
  try{
-  if(page==='Painel'){
-   const intro=card('Olá, '+profile.name,profile.role==='teacher'&&!profile.approved?'Aguardando a direção atribuir sua primeira turma.':'Turmas vinculadas: '+classes.length+' · '+today());if(profile.role==='teacher'&&!profile.approved)intro.append(btn('Atualizar vínculo',()=>loadAccount(user),'secondary'));
-   if(profile.role==='owner'){fieldId(intro,'ID da escola para professores',school.id);const link=el('a','Abrir site da escola');const pub=new URL(decodeURIComponent(location.pathname).includes('/Portal principal/')?'../Site público/index.html':'publico.html',location.href);pub.searchParams.set('school',school.id);link.href=pub.href;intro.append(el('br'),link)}container.append(intro);
-   container.append(grid(menus[profile.role].filter(x=>x!=='Painel'),key=>{const n=card((icons[key]||'◍')+' '+key);n.append(btn('Abrir '+key,()=>switchPage(key),'secondary'));return n}));return
-  }
+  if(page==='Painel'){overview(container);return}
   if(page==='Dados da escola'){
    const n=card(school.name,school.description);fieldId(n,'ID da escola para professores',school.id);container.append(n);
    container.append(form('Editar dados da escola',[['name','Nome da escola'],['description','Sobre a escola','textarea',null,false]],'Salvar',async v=>{const batch=f.writeBatch(db);batch.update(ref(S,school.id),v);batch.set(ref(S,school.id,'public','info'),v);await batch.commit();school={...school,...v};await render();status('Dados atualizados.')},school));return
@@ -295,7 +383,7 @@ async function render(){
   if(modules[page])await records(container,alive)
  }catch(e){if(alive())report(e)}
 }
-$('collapse').onclick=()=>{const reduced=$('layout').classList.toggle('compact');$('collapse').setAttribute('aria-expanded',String(!reduced));$('collapse').setAttribute('aria-label',reduced?'Expandir dock':'Recolher dock');$('collapse').querySelector('.nav-label').textContent=reduced?'Expandir dock':'Recolher dock'};
+$('collapse').onclick=()=>{$('layout').classList.toggle('compact');updateCollapse();buildDock()};
 for(const role of Object.keys(menus))menus[role].splice(menus[role].indexOf('Calendário'),0,'Salas de estudo');
 const args=new URLSearchParams(location.search);
 render();
